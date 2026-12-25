@@ -1,4 +1,5 @@
 import CoreImage
+import SwiftUI
 import XCTest
 @testable import BlurryHands
 
@@ -14,8 +15,42 @@ final class FrameRendererTests: XCTestCase {
             bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ))
-        context.draw(image, in: extent)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return bytes
+    }
+
+    @MainActor
+    func testPreviewAlignsOpaqueOverlayWithRenderedMaskAfterResizeAndMirror() throws {
+        let white = CIImage(color: .white).cropped(to: extent)
+        let region = CGRect(x: 0.125, y: 0.125, width: 0.5, height: 0.5)
+        let masked = try XCTUnwrap(renderer.render(white, region: region, coverage: .opaque))
+        let frame = PreviewFrame(image: masked, settings: MaskSettings(region: region),
+                                 coverage: .opaque, capturedAt: 0)
+        for mirrored in [false, true] {
+            for size in [CGSize(width: 128, height: 128), CGSize(width: 384, height: 256)] {
+                let preview = CameraPreview(frame: frame, coverage: .opaque, mirrored: mirrored,
+                                            region: .constant(region))
+                    .frame(width: size.width, height: size.height)
+                let image = try XCTUnwrap(ImageRenderer(content: preview).cgImage)
+                let bytes = try pixels(image)
+                let scale = image.height / 128
+                let left = (image.width - image.height) / 2 + (mirrored ? 48 : 16) * scale
+                let right = left + 64 * scale
+                let top = 48 * scale
+                let bottom = 112 * scale
+                // Sample both sides of each edge, clear of the selection outline.
+                for x in [left + 3, right - 3] {
+                    XCTAssertEqual(bytes[((top + 3) * image.width + x) * 4], 0)
+                    XCTAssertEqual(bytes[((bottom - 3) * image.width + x) * 4], 0)
+                    XCTAssertEqual(bytes[((top - 3) * image.width + x) * 4], 255)
+                    XCTAssertEqual(bytes[((bottom + 3) * image.width + x) * 4], 255)
+                }
+                for y in [top + 3, bottom - 3] {
+                    XCTAssertEqual(bytes[(y * image.width + left - 3) * 4], 255)
+                    XCTAssertEqual(bytes[(y * image.width + right + 3) * 4], 255)
+                }
+            }
+        }
     }
 
     func testOpaqueMaskMatchesEveryPixelOfTheSelection() throws {
