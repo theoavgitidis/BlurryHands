@@ -160,6 +160,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = BlurryHands.entitlements;
+				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				INFOPLIST_KEY_NSCameraUsageDescription = "BlurryHands uses your camera to detect hands and cover the keyboard in your live preview.";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
